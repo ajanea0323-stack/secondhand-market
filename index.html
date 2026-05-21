@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>二手市集 — 區塊鏈托管交易平台</title>
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6.7.0/dist/ethers.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #F7F8FA; --surface: #FFFFFF; --border: #E4E7EC;
+      --text: #1A1D23; --muted: #6B7280;
+      --teal: #028090; --teal-lt: #E0F5F5;
+      --green: #2D6A4F; --green-lt: #D8F3DC;
+      --amber: #B45309; --amber-lt: #FEF3C7;
+      --coral: #C0392B; --coral-lt: #FEE2E2;
+      --radius: 10px; --shadow: 0 1px 3px rgba(0,0,0,.08);
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 24px; height: 60px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; }
+    .logo { font-size: 18px; font-weight: 600; color: var(--teal); display: flex; align-items: center; gap: 8px; }
+    .logo-icon { width: 28px; height: 28px; background: var(--teal); border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 14px; }
+    .header-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+    #wallet-btn { padding: 8px 16px; border-radius: var(--radius); border: 1.5px solid var(--teal); background: transparent; color: var(--teal); font-size: 13px; font-weight: 500; cursor: pointer; transition: all .15s; }
+    #wallet-btn:hover { background: var(--teal-lt); }
+    #wallet-btn.connected { background: var(--teal-lt); }
+    #wallet-addr { font-size: 11px; color: var(--muted); }
+    #network-badge { font-size: 10px; padding: 2px 8px; border-radius: 20px; background: var(--teal-lt); color: var(--teal); font-weight: 500; }
+
+    .container { max-width: 1100px; margin: 0 auto; padding: 28px 24px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 28px; }
+    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 18px; box-shadow: var(--shadow); }
+    .stat-card .label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .stat-card .value { font-size: 22px; font-weight: 600; }
+
+    .tabs { display: flex; gap: 4px; margin-bottom: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px; width: fit-content; }
+    .tab { padding: 7px 18px; border-radius: 7px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; background: transparent; color: var(--muted); transition: all .15s; }
+    .tab.active { background: var(--teal); color: #fff; }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+
+    .item-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); transition: transform .15s; }
+    .item-card:hover { transform: translateY(-2px); }
+    .item-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+    .item-name { font-size: 15px; font-weight: 600; }
+    .status-badge { font-size: 11px; font-weight: 500; padding: 3px 9px; border-radius: 20px; white-space: nowrap; }
+    .status-0 { background: var(--teal-lt); color: var(--teal); }
+    .status-1 { background: var(--amber-lt); color: var(--amber); }
+    .status-2 { background: var(--green-lt); color: var(--green); }
+    .status-3 { background: #F3F4F6; color: var(--muted); }
+    .item-desc { font-size: 13px; color: var(--muted); margin-bottom: 12px; line-height: 1.5; }
+    .item-price { font-size: 20px; font-weight: 700; color: var(--teal); margin-bottom: 4px; }
+    .item-meta { font-size: 11px; color: var(--muted); margin-bottom: 14px; }
+
+    .btn { width: 100%; padding: 10px; border-radius: 8px; border: none; font-size: 13px; font-weight: 500; cursor: pointer; transition: all .15s; }
+    .btn-primary { background: var(--teal); color: #fff; }
+    .btn-primary:hover { background: #016d7a; }
+    .btn-success { background: var(--green); color: #fff; }
+    .btn-success:hover { background: #235539; }
+    .btn-disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
+    .btn-cancel { background: var(--coral-lt); color: var(--coral); border: 1px solid #fca5a5; }
+
+    .form-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; max-width: 520px; box-shadow: var(--shadow); }
+    .form-card h2 { font-size: 17px; font-weight: 600; margin-bottom: 20px; }
+    .form-group { margin-bottom: 16px; }
+    label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+    input, textarea { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; outline: none; transition: border-color .15s; }
+    input:focus, textarea:focus { border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-lt); }
+    textarea { resize: vertical; min-height: 80px; }
+    .form-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .form-submit { width: 100%; padding: 11px; background: var(--teal); color: #fff; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 6px; }
+    .form-submit:hover { background: #016d7a; }
+
+    #toast-wrap { position: fixed; bottom: 24px; right: 24px; display: flex; flex-direction: column; gap: 8px; z-index: 999; }
+    .toast { min-width: 260px; max-width: 380px; padding: 12px 16px; border-radius: var(--radius); font-size: 13px; line-height: 1.5; box-shadow: 0 4px 16px rgba(0,0,0,.15); animation: slideIn .2s ease; }
+    .toast.success { background: var(--green); color: #fff; }
+    .toast.error { background: var(--coral); color: #fff; }
+    .toast.info { background: #534AB7; color: #fff; }
+    @keyframes slideIn { from { transform: translateX(20px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+    #loading { display: none; position: fixed; inset: 0; background: rgba(255,255,255,.75); z-index: 200; align-items: center; justify-content: center; flex-direction: column; gap: 12px; }
+    #loading.show { display: flex; }
+    .spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--teal); border-radius: 50%; animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+    .empty-icon { font-size: 40px; margin-bottom: 12px; }
+
+    .network-warning { background: #FEF3C7; border: 1px solid #FCD34D; border-radius: var(--radius); padding: 12px 16px; margin-bottom: 20px; font-size: 13px; color: #92400E; display: none; }
+    .network-warning.show { display: block; }
+
+    .order-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .order-row:last-child { border-bottom: none; }
+
+    .etherscan-link { font-size: 11px; color: var(--teal); text-decoration: none; }
+    .etherscan-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">⛓</div>
+    二手市集
+  </div>
+  <div class="header-right">
+    <button id="wallet-btn" onclick="connectWallet()">連接 MetaMask</button>
+    <span id="network-badge" style="display:none"></span>
+    <div id="wallet-addr"></div>
+  </div>
+</header>
+
+<div id="loading"><div class="spinner"></div><span style="font-size:13px;color:var(--muted)">交易處理中，請稍候...</span></div>
+<div id="toast-wrap"></div>
+
+<div class="container">
+
+  <div class="network-warning" id="network-warning">
+    ⚠️ 請在 MetaMask 切換到 <strong>Sepolia 測試網</strong> 或 <strong>Hardhat Local</strong> 再操作
+  </div>
+
+  <div class="stats">
+    <div class="stat-card"><div class="label">上架中商品</div><div class="value" id="stat-onsale">—</div></div>
+    <div class="stat-card"><div class="label">托管中金額</div><div class="value" id="stat-locked">—</div></div>
+    <div class="stat-card"><div class="label">已完成交易</div><div class="value" id="stat-done">—</div></div>
+    <div class="stat-card"><div class="label">合約餘額</div><div class="value" id="stat-balance">—</div></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('market')">市集</button>
+    <button class="tab" onclick="switchTab('sell')">上架商品</button>
+    <button class="tab" onclick="switchTab('myorders')">我的訂單</button>
+  </div>
+
+  <div id="panel-market" class="panel active">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <span style="font-size:14px;color:var(--muted)">所有商品</span>
+      <button onclick="loadItems()" style="font-size:12px;padding:6px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);cursor:pointer;color:var(--muted)">重新整理</button>
+    </div>
+    <div id="items-grid" class="grid">
+      <div class="empty"><div class="empty-icon">📦</div><p>連接錢包後載入商品</p></div>
+    </div>
+  </div>
+
+  <div id="panel-sell" class="panel">
+    <div class="form-card">
+      <h2>上架商品</h2>
+      <div class="form-group">
+        <label>商品名稱</label>
+        <input id="f-name" type="text" placeholder="例：iPhone 14 Pro 256GB 太空黑">
+      </div>
+      <div class="form-group">
+        <label>商品描述</label>
+        <textarea id="f-desc" placeholder="品項狀況、附件、使用痕跡等..."></textarea>
+      </div>
+      <div class="form-group">
+        <label>定價（ETH）</label>
+        <input id="f-price" type="number" step="0.001" min="0.001" placeholder="例：0.01">
+        <div class="form-hint">買家付款後資金由智慧合約托管，確認收貨後自動轉給你</div>
+      </div>
+      <button class="form-submit" onclick="listItem()">上架商品</button>
+    </div>
+  </div>
+
+  <div id="panel-myorders" class="panel">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+      <div class="form-card"><h2>我賣出的</h2><div id="my-selling"></div></div>
+      <div class="form-card"><h2>我買入的</h2><div id="my-buying"></div></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── 合約設定（部署後自動更新）────────────────────────────────────
+const CONTRACT_ADDRESS = "請填入部署後的合約地址";
+const CHAIN_ID = 11155111; // 11155111 = Sepolia, 31337 = Hardhat Local
+
+const NETWORK_NAME = {
+  11155111: "Sepolia 測試網",
+  31337:    "Hardhat Local"
+};
+
+const ETHERSCAN = {
+  11155111: "https://sepolia.etherscan.io/tx/",
+  31337:    ""
+};
+
+const ABI = [
+  "function listItem(string memory _name, string memory _description, uint256 _price) external",
+  "function purchaseItem(uint256 _id) external payable",
+  "function confirmDelivery(uint256 _id) external",
+  "function cancelItem(uint256 _id) external",
+  "function getItem(uint256 _id) external view returns (tuple(uint256 id, string name, string description, uint256 price, address seller, address buyer, uint8 status, uint256 createdAt))",
+  "function itemCount() external view returns (uint256)",
+  "function getContractBalance() external view returns (uint256)"
+];
+
+const STATUS_LABEL = ["上架中","托管中","已完成","已取消"];
+const STATUS_CLASS  = ["status-0","status-1","status-2","status-3"];
+
+let provider, signer, contract, currentAccount = "", currentChainId = 0;
+
+function toast(msg, type = "info") {
+  const el = document.createElement("div");
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById("toast-wrap").appendChild(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+function loading(on) { document.getElementById("loading").classList.toggle("show", on); }
+function shortAddr(addr) { return addr ? addr.slice(0,6) + "…" + addr.slice(-4) : "—"; }
+function formatEth(wei) { return parseFloat(ethers.formatEther(wei)).toFixed(4) + " ETH"; }
+function timeAgo(ts) {
+  const diff = Math.floor(Date.now()/1000) - Number(ts);
+  if (diff < 60) return "剛剛";
+  if (diff < 3600) return Math.floor(diff/60) + " 分鐘前";
+  if (diff < 86400) return Math.floor(diff/3600) + " 小時前";
+  return Math.floor(diff/86400) + " 天前";
+}
+
+async function connectWallet() {
+  if (!window.ethereum) { toast("請先安裝 MetaMask", "error"); return; }
+  try {
+    provider = new ethers.BrowserProvider(window.ethereum);
+    await provider.send("eth_requestAccounts", []);
+    signer  = await provider.getSigner();
+    contract = new ethers.Contract(CONTRACT_ADDRESS, ABI, signer);
+    currentAccount = (await signer.getAddress()).toLowerCase();
+
+    const network = await provider.getNetwork();
+    currentChainId = Number(network.chainId);
+
+    const btn = document.getElementById("wallet-btn");
+    btn.textContent = "已連接";
+    btn.classList.add("connected");
+    document.getElementById("wallet-addr").textContent = shortAddr(currentAccount);
+
+    const badge = document.getElementById("network-badge");
+    badge.style.display = "inline";
+    badge.textContent = NETWORK_NAME[currentChainId] || `Chain ${currentChainId}`;
+
+    if (currentChainId !== CHAIN_ID) {
+      document.getElementById("network-warning").classList.add("show");
+      toast(`請切換到 ${NETWORK_NAME[CHAIN_ID] || "正確網路"}`, "error");
+    } else {
+      document.getElementById("network-warning").classList.remove("show");
+      toast("錢包連接成功！", "success");
+      await loadItems();
+    }
+
+    window.ethereum.on("accountsChanged", () => location.reload());
+    window.ethereum.on("chainChanged",    () => location.reload());
+  } catch (e) {
+    toast("連接失敗：" + e.message, "error");
+  }
+}
+
+async function loadItems() {
+  if (!contract) return;
+  try {
+    const count   = Number(await contract.itemCount());
+    const balance = await contract.getContractBalance();
+    const items   = [];
+    let onSale = 0, locked = 0, done = 0;
+
+    for (let i = 1; i <= count; i++) {
+      const item = await contract.getItem(i);
+      items.push(item);
+      if (item.status == 0) onSale++;
+      if (item.status == 1) locked++;
+      if (item.status == 2) done++;
+    }
+
+    document.getElementById("stat-onsale").textContent  = onSale;
+    document.getElementById("stat-locked").textContent  = locked;
+    document.getElementById("stat-done").textContent    = done;
+    document.getElementById("stat-balance").textContent = formatEth(balance);
+
+    renderMarket(items);
+    renderMyOrders(items);
+  } catch (e) { console.error(e); }
+}
+
+function renderMarket(items) {
+  const grid    = document.getElementById("items-grid");
+  const visible = items.filter(i => i.status != 3);
+
+  if (visible.length === 0) {
+    grid.innerHTML = `<div class="empty"><div class="empty-icon">📦</div><p>目前還沒有商品，成為第一個上架的人吧！</p></div>`;
+    return;
+  }
+
+  grid.innerHTML = visible.map(item => {
+    const isSeller = item.seller.toLowerCase() === currentAccount;
+    const isBuyer  = item.buyer.toLowerCase()  === currentAccount;
+    const ethLink  = ETHERSCAN[currentChainId] ? `<a class="etherscan-link" href="${ETHERSCAN[currentChainId]}" target="_blank">查看 Etherscan ↗</a>` : "";
+
+    let btn = "";
+    if (item.status == 0 && !isSeller)
+      btn = `<button class="btn btn-primary" onclick="purchaseItem(${item.id}, '${item.price}')">付款購買</button>`;
+    else if (item.status == 0 && isSeller)
+      btn = `<button class="btn btn-cancel" onclick="cancelItem(${item.id})">取消上架</button>`;
+    else if (item.status == 1 && isBuyer)
+      btn = `<button class="btn btn-success" onclick="confirmDelivery(${item.id})">✓ 確認收貨（放款給賣家）</button>`;
+    else if (item.status == 1)
+      btn = `<button class="btn btn-disabled" disabled>等待買家確認收貨</button>`;
+    else if (item.status == 2)
+      btn = `<button class="btn btn-disabled" disabled>交易已完成</button>`;
+
+    return `
+      <div class="item-card">
+        <div class="item-header">
+          <div class="item-name">${item.name}</div>
+          <span class="status-badge ${STATUS_CLASS[item.status]}">${STATUS_LABEL[item.status]}</span>
+        </div>
+        <div class="item-desc">${item.description || "（無描述）"}</div>
+        <div class="item-price">${formatEth(item.price)}</div>
+        <div class="item-meta">
+          賣家：${shortAddr(item.seller)}
+          ${item.buyer && item.buyer !== "0x0000000000000000000000000000000000000000" ? `· 買家：${shortAddr(item.buyer)}` : ""}
+          · ${timeAgo(item.createdAt)}
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:10px">商品編號 #${item.id} ${ethLink}</div>
+        ${btn}
+      </div>`;
+  }).join("");
+}
+
+function renderMyOrders(items) {
+  const selling = items.filter(i => i.seller.toLowerCase() === currentAccount);
+  const buying  = items.filter(i => i.buyer.toLowerCase()  === currentAccount);
+  const rowHTML = item => `
+    <div class="order-row">
+      <div>
+        <div style="font-size:14px;font-weight:500">${item.name}</div>
+        <div style="font-size:12px;color:var(--muted)">#${item.id} · ${formatEth(item.price)}</div>
+      </div>
+      <span class="status-badge ${STATUS_CLASS[item.status]}">${STATUS_LABEL[item.status]}</span>
+    </div>`;
+
+  document.getElementById("my-selling").innerHTML = selling.length ? selling.map(rowHTML).join("") : `<p style="font-size:13px;color:var(--muted);padding:12px 0">尚無上架記錄</p>`;
+  document.getElementById("my-buying").innerHTML  = buying.length  ? buying.map(rowHTML).join("")  : `<p style="font-size:13px;color:var(--muted);padding:12px 0">尚無購買記錄</p>`;
+}
+
+async function listItem() {
+  if (!contract) { toast("請先連接錢包", "error"); return; }
+  const name  = document.getElementById("f-name").value.trim();
+  const desc  = document.getElementById("f-desc").value.trim();
+  const price = document.getElementById("f-price").value;
+  if (!name)  { toast("請填入商品名稱", "error"); return; }
+  if (!price || parseFloat(price) <= 0) { toast("請填入有效價格", "error"); return; }
+  try {
+    loading(true);
+    const tx = await contract.listItem(name, desc, ethers.parseEther(price));
+    const receipt = await tx.wait();
+    toast(`「${name}」上架成功！`, "success");
+    if (ETHERSCAN[currentChainId]) toast(`TX: ${receipt.hash.slice(0,10)}...`, "info");
+    document.getElementById("f-name").value = "";
+    document.getElementById("f-desc").value = "";
+    document.getElementById("f-price").value = "";
+    await loadItems();
+    switchTab("market");
+  } catch (e) {
+    toast("上架失敗：" + (e.reason || e.message), "error");
+  } finally { loading(false); }
+}
+
+async function purchaseItem(id, price) {
+  if (!contract) { toast("請先連接錢包", "error"); return; }
+  if (!confirm(`確定要購買商品 #${id}？付款後資金將由智慧合約托管。`)) return;
+  try {
+    loading(true);
+    const tx = await contract.purchaseItem(id, { value: price });
+    await tx.wait();
+    toast(`商品 #${id} 購買成功！款項已鎖入合約托管。`, "success");
+    await loadItems();
+  } catch (e) {
+    toast("購買失敗：" + (e.reason || e.message), "error");
+  } finally { loading(false); }
+}
+
+async function confirmDelivery(id) {
+  if (!contract) { toast("請先連接錢包", "error"); return; }
+  if (!confirm(`確認已收到商品 #${id}？確認後款項將自動轉給賣家。`)) return;
+  try {
+    loading(true);
+    const tx = await contract.confirmDelivery(id);
+    await tx.wait();
+    toast("已確認收貨！款項已自動付給賣家。", "success");
+    await loadItems();
+  } catch (e) {
+    toast("操作失敗：" + (e.reason || e.message), "error");
+  } finally { loading(false); }
+}
+
+async function cancelItem(id) {
+  if (!contract) { toast("請先連接錢包", "error"); return; }
+  if (!confirm(`確定要取消商品 #${id} 的上架？`)) return;
+  try {
+    loading(true);
+    const tx = await contract.cancelItem(id);
+    await tx.wait();
+    toast(`商品 #${id} 已取消上架。`, "info");
+    await loadItems();
+  } catch (e) {
+    toast("取消失敗：" + (e.reason || e.message), "error");
+  } finally { loading(false); }
+}
+
+function switchTab(name) {
+  document.querySelectorAll(".tab").forEach((t, i) => {
+    t.classList.toggle("active", ["market","sell","myorders"][i] === name);
+  });
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.getElementById(`panel-${name}`).classList.add("active");
+  if (name === "myorders" && contract) loadItems();
+}
+</script>
+</body>
+</html>
